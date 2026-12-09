@@ -36,7 +36,7 @@ jobs:
           output = []
           i = 0
           while i < len(lines):
-              match = re.match(r"^@@ -(\d+)(?:,\d+)? \\+(\d+)(?:,\d+)? @@(.*)", lines[i])
+              match = re.match(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)", lines[i])
               if not match:
                   output.append(lines[i])
                   i += 1
