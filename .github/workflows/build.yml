@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'source.zip'
+      - 'ShopGUI-Categories-Source-1.2.0-GitHub-Build.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -23,7 +23,7 @@ jobs:
           java-version: '25'
           cache: maven
       - name: Extract source archive
-        run: unzip -q source.zip -d .
+        run: unzip -q ShopGUI-Categories-Source-1.2.0-GitHub-Build.zip -d .
       - name: Build with Maven
         run: mvn --batch-mode --no-transfer-progress -f ShopGUI-Categories-Source/pom.xml clean package
       - name: Upload plugin JAR
