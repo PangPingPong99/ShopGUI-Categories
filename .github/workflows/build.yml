@@ -23,6 +23,12 @@ jobs:
           java-version: '25'
       - name: Extract source archive
         run: unzip -q ShopGUI-Categories-Source-1.2.0-GitHub-Build.zip -d source
+      - name: Upload source for integration inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: shopgui-source-inspection
+          path: source/
+          if-no-files-found: error
       - name: Patch Bukkit configuration map access
         shell: bash
         run: |
