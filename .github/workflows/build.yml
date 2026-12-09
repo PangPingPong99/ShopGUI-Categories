@@ -36,7 +36,7 @@ jobs:
           output = []
           i = 0
           while i < len(lines):
-              match = re.match(r"^@@ -(\\d+)(?:,\\d+)? \\+(\\d+)(?:,\\d+)? @@(.*)", lines[i])
+              match = re.match(r"^@@ -(\d+)(?:,\d+)? \\+(\d+)(?:,\d+)? @@(.*)", lines[i])
               if not match:
                   output.append(lines[i])
                   i += 1
@@ -51,7 +51,7 @@ jobs:
                   if line.startswith((" ", "+")):
                       new_count += 1
                   j += 1
-              output.append(f"@@ -{old_start},{old_count} +{new_start},{new_count} @@{context}\\n")
+              output.append(f"@@ -{old_start},{old_count} +{new_start},{new_count} @@{context}\n")
               output.extend(lines[i + 1:j])
               i = j
           path.write_text("".join(output))
@@ -66,10 +66,10 @@ jobs:
           java = next(Path("source").rglob("ShopGUIPlugin.java"))
           text = java.read_text()
           if "import org.bukkit.event.EventPriority;" not in text:
-              marker = "import org.bukkit.command.CommandSender;\\n"
+              marker = "import org.bukkit.command.CommandSender;\n"
               if marker not in text:
                   raise SystemExit("Could not insert EventPriority import")
-              text = text.replace(marker, marker + "import org.bukkit.event.EventPriority;\\n", 1)
+              text = text.replace(marker, marker + "import org.bukkit.event.EventPriority;\n", 1)
               java.write_text(text)
 
           required = [
