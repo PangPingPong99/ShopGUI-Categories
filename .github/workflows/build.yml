@@ -23,6 +23,40 @@ jobs:
           java-version: '25'
       - name: Extract source archive
         run: unzip -q ShopGUI-Categories-Source-1.2.0-GitHub-Build.zip -d source
+      - name: Patch Bukkit configuration map access
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          files = list(Path("source").rglob("ShopGUIPlugin.java"))
+          if len(files) != 1:
+              raise SystemExit(f"Expected exactly one ShopGUIPlugin.java, found {len(files)}")
+          p = files[0]
+          s = p.read_text()
+          replacements = {
+              'config.getMap("back")': 'getSectionMap(config, "back")',
+              'config.getMap("next")': 'getSectionMap(config, "next")',
+              'categoryConfig.getMap("back")': 'getSectionMap(categoryConfig, "back")',
+              'categoryConfig.getMap("next")': 'getSectionMap(categoryConfig, "next")',
+          }
+          for old, new in replacements.items():
+              count = s.count(old)
+              if count != 1:
+                  raise SystemExit(f"Expected one occurrence of {old!r}, found {count}")
+              s = s.replace(old, new)
+          helper = '''    private Map<?, ?> getSectionMap(YamlConfiguration configuration, String path) {
+                  ConfigurationSection section = configuration.getConfigurationSection(path);
+                  return section == null ? null : section.getValues(false);
+              }
+
+          '''
+          marker = '    private void addConfiguredButton('
+          if s.count(marker) != 1:
+              raise SystemExit("Could not locate addConfiguredButton insertion point")
+          s = s.replace(marker, helper + marker)
+          p.write_text(s)
+          print(f"Patched {p}")
+          PY
       - name: Build with Maven
         shell: bash
         run: |
