@@ -33,6 +33,12 @@ jobs:
               raise SystemExit(f"Expected exactly one ShopGUIPlugin.java, found {len(files)}")
           p = files[0]
           s = p.read_text()
+          if "import org.bukkit.configuration.ConfigurationSection;" not in s:
+              s = s.replace(
+                  "package io.veylora.shopgui;\n",
+                  "package io.veylora.shopgui;\n\nimport org.bukkit.configuration.ConfigurationSection;\n",
+                  1,
+              )
           replacements = {
               'config.getMap("back")': 'getSectionMap(config, "back")',
               'config.getMap("next")': 'getSectionMap(config, "next")',
