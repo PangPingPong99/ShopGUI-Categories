@@ -1,0 +1,15 @@
+diff --git a/core/src/main/java/github/nighter/smartspawner/hooks/economy/currency/CurrencyManager.java b/core/src/main/java/github/nighter/smartspawner/hooks/economy/currency/CurrencyManager.java
+--- a/core/src/main/java/github/nighter/smartspawner/hooks/economy/currency/CurrencyManager.java
++++ b/core/src/main/java/github/nighter/smartspawner/hooks/economy/currency/CurrencyManager.java
+@@
+     public boolean deposit(double amount, Player player) {
++        // A zero-value deposit is a successful no-op. This allows external sell-event
++        // handlers to route proceeds to another currency and still let SmartSpawner
++        // complete its normal item-removal transaction without calling Vault.
++        if (amount == 0.0d) {
++            return true;
++        }
++
+         if (!currencyAvailable) {
+             plugin.getLogger().warning("Currency not available for deposit operation.");
+             return false;
