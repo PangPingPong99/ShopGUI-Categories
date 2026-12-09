@@ -1,0 +1,338 @@
+--- a/ShopGUI-Categories-Source/src/main/java/io/veylora/shopgui/ShopGUIPlugin.java
++++ b/ShopGUI-Categories-Source/src/main/java/io/veylora/shopgui/ShopGUIPlugin.java
+@@ -5,10 +5,10 @@
+ import org.bukkit.Material;
+ import org.bukkit.NamespacedKey;
+ import org.bukkit.Registry;
+-import org.bukkit.block.CreatureSpawner;
+ import org.bukkit.command.Command;
+ import org.bukkit.command.CommandExecutor;
+ import org.bukkit.command.CommandSender;
++import org.bukkit.event.EventPriority;
+ import org.bukkit.configuration.ConfigurationSection;
+ import org.bukkit.configuration.file.YamlConfiguration;
+ import org.bukkit.enchantments.Enchantment;
+@@ -23,10 +23,18 @@
+ import org.bukkit.inventory.Inventory;
+ import org.bukkit.inventory.ItemStack;
+ import org.bukkit.inventory.PlayerInventory;
+-import org.bukkit.inventory.meta.BlockStateMeta;
+ import org.bukkit.inventory.meta.EnchantmentStorageMeta;
+ import org.bukkit.inventory.meta.ItemMeta;
+ import org.bukkit.plugin.java.JavaPlugin;
++import github.nighter.smartspawner.api.SmartSpawnerAPI;
++import github.nighter.smartspawner.api.SmartSpawnerProvider;
++import github.nighter.smartspawner.api.events.SpawnerOpenGUIEvent;
++import github.nighter.smartspawner.api.events.SpawnerPlaceEvent;
++import github.nighter.smartspawner.api.events.SpawnerPlayerBreakEvent;
++import github.nighter.smartspawner.api.events.SpawnerSellEvent;
++import github.nighter.smartspawner.api.events.SpawnerStackEvent;
++import net.kyori.adventure.text.Component;
++import net.kyori.adventure.text.format.NamedTextColor;
+ 
+ import java.io.File;
+ import java.io.IOException;
+@@ -103,7 +111,16 @@
+         registerCommand("remove_shards");
+         registerCommand("sell");
+         getServer().getPluginManager().registerEvents(this, this);
+-        getLogger().info("ShopGUI categories enabled. Balances are stored separately in data.yml.");
++        getServer().getScheduler().runTaskTimer(this, () -> {
++            for (Player player : Bukkit.getOnlinePlayers()) {
++                if (!isAllowedWorld(player)) continue;
++                BigDecimal updated = balance(player, "shards").add(BigDecimal.ONE);
++                if (setBalance(player, "shards", updated)) {
++                    player.sendActionBar(Component.text("+1 Shard", NamedTextColor.LIGHT_PURPLE));
++                }
++            }
++        }, 600L, 600L);
++        getLogger().info("ShopGUI categories enabled. SmartSpawner integration is active; balances are stored separately in data.yml.");
+     }
+ 
+     private void registerCommand(String name) {
+@@ -122,17 +139,18 @@
+         return BigDecimal.valueOf(data.getDouble(balanceKey(player, currency), 0)).setScale(2, RoundingMode.HALF_UP);
+     }
+ 
+-    private void setBalance(Player player, String currency, BigDecimal amount) {
++    private boolean setBalance(Player player, String currency, BigDecimal amount) {
++        String key = balanceKey(player, currency);
++        Object previous = data.get(key);
+         BigDecimal safeAmount = amount.max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+-        data.set(balanceKey(player, currency), safeAmount.doubleValue());
+-        saveData();
+-    }
+-
+-    private void saveData() {
++        data.set(key, safeAmount.doubleValue());
+         try {
+             data.save(dataFile);
++            return true;
+         } catch (IOException exception) {
++            data.set(key, previous);
+             getLogger().severe("Could not save data.yml: " + exception.getMessage());
++            return false;
+         }
+     }
+ 
+@@ -273,6 +291,19 @@
+     private ItemStack createProduct(Map<?, ?> config) {
+         Material material = Material.matchMaterial(String.valueOf(config.get("material")));
+         if (material == null) return null;
++
++        if (material == Material.SPAWNER) {
++            Object rawMobType = config.get("mob-type");
++            if (rawMobType == null || !Bukkit.getPluginManager().isPluginEnabled("SmartSpawner")) return null;
++            try {
++                EntityType entityType = EntityType.valueOf(String.valueOf(rawMobType).toUpperCase(Locale.ROOT));
++                SmartSpawnerAPI api = SmartSpawnerProvider.getAPI();
++                return api == null ? null : api.createSpawnerItem(entityType);
++            } catch (IllegalArgumentException exception) {
++                getLogger().warning("Invalid SmartSpawner mob-type: " + rawMobType);
++                return null;
++            }
++        }
+ 
+         ItemStack item = new ItemStack(material);
+         if (config.containsKey("enchantment")) {
+@@ -295,18 +326,6 @@
+             item.setItemMeta(meta);
+         }
+ 
+-        if (material == Material.SPAWNER && config.containsKey("mob-type")) {
+-            if (!(item.getItemMeta() instanceof BlockStateMeta meta)
+-                    || !(meta.getBlockState() instanceof CreatureSpawner spawner)) return null;
+-            try {
+-                spawner.setSpawnedType(EntityType.valueOf(String.valueOf(config.get("mob-type")).toUpperCase(Locale.ROOT)));
+-                meta.setBlockState(spawner);
+-                item.setItemMeta(meta);
+-            } catch (IllegalArgumentException exception) {
+-                getLogger().warning("Invalid spawner mob-type: " + config.get("mob-type"));
+-                return null;
+-            }
+-        }
+         return item;
+     }
+ 
+@@ -366,7 +385,10 @@
+                 sender.sendMessage("Player does not have enough " + currency + ".");
+                 return true;
+             }
+-            setBalance(target, currency, updated);
++            if (!setBalance(target, currency, updated)) {
++                sender.sendMessage("Could not save balance.");
++                return true;
++            }
+             sender.sendMessage("Updated " + currency + " balance for " + target.getName() + ".");
+             return true;
+         }
+@@ -387,6 +409,11 @@
+ 
+         // Cancel clicks in both the top GUI and the player's inventory to block shift-click transfers.
+         event.setCancelled(true);
++        if (!isAllowedWorld(player)) {
++            player.closeInventory();
++            player.sendMessage(color("&cShop Lifesteal hanya bisa digunakan di world Lifesteal."));
++            return;
++        }
+         if (event.getClickedInventory() != active) return;
+         int slot = event.getRawSlot();
+         if (slot < 0 || slot >= active.getSize()) return;
+@@ -474,7 +501,10 @@
+             return;
+         }
+ 
+-        setBalance(player, currency, currentBalance.subtract(price));
++        if (!setBalance(player, currency, currentBalance.subtract(price))) {
++            player.sendMessage(color("&cGagal menyimpan saldo. Pembelian dibatalkan."));
++            return;
++        }
+         Map<Integer, ItemStack> overflow = player.getInventory().addItem(product.clone());
+         if (!overflow.isEmpty()) {
+             // Defensive rollback; the synchronous simulation should make this unreachable.
+@@ -505,10 +535,74 @@
+         }
+ 
+         BigDecimal total = unitPrice.multiply(BigDecimal.valueOf(soldAmount)).setScale(2, RoundingMode.HALF_UP);
++        BigDecimal currentBalance = balance(player, currency);
++        if (!setBalance(player, currency, currentBalance.add(total))) {
++            player.sendMessage(color("&cGagal menyimpan saldo. Item tidak jadi dijual."));
++            return;
++        }
+         inventory.setStorageContents(contents);
+-        setBalance(player, currency, balance(player, currency).add(total));
+         player.sendMessage(color("&aSold " + soldAmount + "x " + itemName + " for "
+                 + total.stripTrailingZeros().toPlainString() + currencySymbol(currency)));
++    }
++
++    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
++    public void onSpawnerPlace(SpawnerPlaceEvent event) {
++        if (!isAllowedWorld(event.getPlayer()) || event.getEntityType() == null) {
++            event.setCancelled(true);
++            event.getPlayer().sendMessage(color("&cSmartSpawner mob hanya bisa dipasang di world Lifesteal."));
++        }
++    }
++
++    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
++    public void onSpawnerOpen(SpawnerOpenGUIEvent event) {
++        if (!isAllowedWorld(event.getPlayer()) || event.getEntityType() == null) {
++            event.setCancelled(true);
++            event.getPlayer().sendMessage(color("&cSmartSpawner hanya bisa digunakan untuk Mob Spawner di world Lifesteal."));
++        }
++    }
++
++    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
++    public void onSpawnerStack(SpawnerStackEvent event) {
++        if (!isAllowedWorld(event.getPlayer()) || event.getEntityType() == null) {
++            event.setCancelled(true);
++            event.getPlayer().sendMessage(color("&cSmartSpawner hanya bisa digunakan untuk Mob Spawner di world Lifesteal."));
++        }
++    }
++
++    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
++    public void onSpawnerBreak(SpawnerPlayerBreakEvent event) {
++        if (!isAllowedWorld(event.getPlayer()) || event.getEntityType() == null) {
++            event.setCancelled(true);
++            event.getPlayer().sendMessage(color("&cSmartSpawner hanya bisa digunakan untuk Mob Spawner di world Lifesteal."));
++        }
++    }
++
++    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
++    public void onSpawnerSell(SpawnerSellEvent event) {
++        Player player = event.getPlayer();
++        if (!isAllowedWorld(player) || event.getEntityType() == null) {
++            event.setCancelled(true);
++            player.sendMessage(color("&cPenjualan SmartSpawner hanya bisa dilakukan di world Lifesteal."));
++            return;
++        }
++
++        double rawAmount = event.getMoneyAmount();
++        if (!Double.isFinite(rawAmount) || rawAmount <= 0) {
++            event.setCancelled(true);
++            return;
++        }
++
++        BigDecimal amount = BigDecimal.valueOf(rawAmount).setScale(2, RoundingMode.HALF_UP);
++        if (amount.signum() <= 0 || !setBalance(player, "money", balance(player, "money").add(amount))) {
++            event.setCancelled(true);
++            player.sendMessage(color("&cGagal menyimpan saldo Money. Item tidak dijual."));
++            return;
++        }
++
++        // SmartSpawner still completes its sell transaction and removes the loot,
++        // but its Vault deposit is zero so LiteEco is not credited.
++        event.setMoneyAmount(0.0);
++        player.sendMessage(color("&aLoot terjual: +" + amount.stripTrailingZeros().toPlainString() + " Money."));
+     }
+ 
+     @EventHandler
+--- a/ShopGUI-Categories-Source/src/main/resources/shops/shards.yml
++++ b/ShopGUI-Categories-Source/src/main/resources/shops/shards.yml
+@@ -23,63 +23,63 @@
+ - slot: 9
+   material: SPAWNER
+   name: '&fZombie Spawner'
+-  buy-price: 100
++  buy-price: 500
+   sell-price: 0
+   currency: shards
+   mob-type: ZOMBIE
+ - slot: 10
+   material: SPAWNER
+   name: '&fSkeleton Spawner'
+-  buy-price: 110
++  buy-price: 500
+   sell-price: 0
+   currency: shards
+   mob-type: SKELETON
+ - slot: 11
+   material: SPAWNER
+   name: '&fSpider Spawner'
+-  buy-price: 100
++  buy-price: 500
+   sell-price: 0
+   currency: shards
+   mob-type: SPIDER
+ - slot: 12
+   material: SPAWNER
+   name: '&fCreeper Spawner'
+-  buy-price: 160
++  buy-price: 500
+   sell-price: 0
+   currency: shards
+   mob-type: CREEPER
+ - slot: 13
+   material: SPAWNER
+   name: '&fBlaze Spawner'
+-  buy-price: 180
++  buy-price: 750
+   sell-price: 0
+   currency: shards
+   mob-type: BLAZE
+ - slot: 14
+   material: SPAWNER
+   name: '&fIron Golem Spawner'
+-  buy-price: 250
++  buy-price: 1500
+   sell-price: 0
+   currency: shards
+   mob-type: IRON_GOLEM
+ - slot: 15
+   material: SPAWNER
+   name: '&fEnderman Spawner'
+-  buy-price: 220
++  buy-price: 700
+   sell-price: 0
+   currency: shards
+   mob-type: ENDERMAN
+ - slot: 16
+   material: SPAWNER
+   name: '&fCow Spawner'
+-  buy-price: 90
++  buy-price: 300
+   sell-price: 0
+   currency: shards
+   mob-type: COW
+ - slot: 17
+   material: SPAWNER
+   name: '&fPig Spawner'
+-  buy-price: 90
++  buy-price: 300
+   sell-price: 0
+   currency: shards
+   mob-type: PIG
+--- a/ShopGUI-Categories-Source/pom.xml
++++ b/ShopGUI-Categories-Source/pom.xml
+@@ -13,12 +13,20 @@
+       <id>purpur</id>
+       <url>https://repo.purpurmc.org/snapshots</url>
+     </repository>
++    <repository>
++      <id>jitpack</id>
++      <url>https://jitpack.io</url>
++    </repository>
+   </repositories>
+   <dependencies>
+     <dependency>
+       <groupId>org.purpurmc.purpur</groupId>
+       <artifactId>purpur-api</artifactId>
+       <version>${purpur.api.version}</version>
+       <scope>provided</scope>
+     </dependency>
++    <dependency>
++      <groupId>com.github.OpenVdra.SmartSpawner</groupId>
++      <artifactId>smartspawner-api</artifactId>
++      <version>1.9.0</version>
++      <scope>provided</scope>
++    </dependency>
+   </dependencies>
+--- a/ShopGUI-Categories-Source/src/main/resources/plugin.yml
++++ b/ShopGUI-Categories-Source/src/main/resources/plugin.yml
+@@ -2,6 +2,7 @@
+ version: 1.2.0
+ main: io.veylora.shopgui.ShopGUIPlugin
+ api-version: '26.3'
++depend: [SmartSpawner]
+ commands:
+   lshop:
+     description: Open the Lifesteal shop
