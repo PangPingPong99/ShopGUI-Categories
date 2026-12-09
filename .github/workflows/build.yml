@@ -7,6 +7,7 @@ on:
       - 'ShopGUI-Categories-Source-1.2.0-GitHub-Build.zip'
       - 'smartspawner-integration.patch'
       - 'smartspawner-currency-zero.patch'
+      - 'smartspawner-sell-message.patch'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -30,6 +31,8 @@ jobs:
         run: |
           patch --batch --forward -p1 -d smartspawner < smartspawner-currency-zero.patch
           grep -Fq 'if (amount == 0.0d)' smartspawner/core/src/main/java/github/nighter/smartspawner/hooks/economy/currency/CurrencyManager.java
+          patch --batch --forward -p1 -d smartspawner < smartspawner-sell-message.patch
+          grep -Fq 'sellResult.getTotalValue() : amount' smartspawner/core/src/main/java/github/nighter/smartspawner/spawner/sell/SpawnerSellManager.java
       - name: Build patched SmartSpawner
         shell: bash
         run: |
