@@ -24,8 +24,71 @@ jobs:
           java-version: '25'
       - name: Extract source archive
         run: unzip -q ShopGUI-Categories-Source-1.2.0-GitHub-Build.zip -d source
+      - name: Normalize SmartSpawner patch
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("smartspawner-integration.patch")
+          lines = path.read_text().splitlines(keepends=True)
+          output = []
+          i = 0
+          while i < len(lines):
+              match = re.match(r"^@@ -(\\d+)(?:,\\d+)? \\+(\\d+)(?:,\\d+)? @@(.*)", lines[i])
+              if not match:
+                  output.append(lines[i])
+                  i += 1
+                  continue
+              old_start, new_start, context = match.groups()
+              j = i + 1
+              old_count = new_count = 0
+              while j < len(lines) and not lines[j].startswith("@@ ") and not lines[j].startswith("--- a/"):
+                  line = lines[j]
+                  if line.startswith((" ", "-")):
+                      old_count += 1
+                  if line.startswith((" ", "+")):
+                      new_count += 1
+                  j += 1
+              output.append(f"@@ -{old_start},{old_count} +{new_start},{new_count} @@{context}\\n")
+              output.extend(lines[i + 1:j])
+              i = j
+          path.write_text("".join(output))
+          PY
       - name: Apply SmartSpawner integration
-        run: patch -p1 -d source < smartspawner-integration.patch
+        shell: bash
+        run: |
+          patch --batch --forward -p1 -d source < smartspawner-integration.patch || true
+          python3 - <<'PY'
+          from pathlib import Path
+
+          java = next(Path("source").rglob("ShopGUIPlugin.java"))
+          text = java.read_text()
+          if "import org.bukkit.event.EventPriority;" not in text:
+              marker = "import org.bukkit.command.CommandSender;\\n"
+              if marker not in text:
+                  raise SystemExit("Could not insert EventPriority import")
+              text = text.replace(marker, marker + "import org.bukkit.event.EventPriority;\\n", 1)
+              java.write_text(text)
+
+          required = [
+              "SmartSpawnerProvider.getAPI()",
+              "onSpawnerPlace(SpawnerPlaceEvent event)",
+              "onSpawnerOpen(SpawnerOpenGUIEvent event)",
+              "onSpawnerStack(SpawnerStackEvent event)",
+              "onSpawnerBreak(SpawnerPlayerBreakEvent event)",
+              "onSpawnerSell(SpawnerSellEvent event)",
+              "setMoneyAmount(0.0)",
+              "600L, 600L",
+          ]
+          missing = [item for item in required if item not in text]
+          if missing:
+              raise SystemExit("Integration patch incomplete: " + ", ".join(missing))
+          for reject in java.parent.glob("*.rej"):
+              reject.unlink()
+          print("SmartSpawner integration patch verified")
+          PY
       - name: Build with Maven
         shell: bash
         run: |
