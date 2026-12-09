@@ -36,8 +36,8 @@ jobs:
           s = p.read_text()
           if "import org.bukkit.configuration.ConfigurationSection;" not in s:
               s = s.replace(
-                  "package io.veylora.shopgui;\\n",
-                  "package io.veylora.shopgui;\\n\\nimport org.bukkit.configuration.ConfigurationSection;\\n",
+                  "package io.veylora.shopgui;\n",
+                  "package io.veylora.shopgui;\n\nimport org.bukkit.configuration.ConfigurationSection;\n",
                   1,
               )
           replacements = {
