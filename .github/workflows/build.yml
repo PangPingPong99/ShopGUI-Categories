@@ -21,14 +21,22 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
       - name: Extract source archive
-        run: unzip -q ShopGUI-Categories-Source-1.2.0-GitHub-Build.zip -d .
+        run: unzip -q ShopGUI-Categories-Source-1.2.0-GitHub-Build.zip -d source
       - name: Build with Maven
-        run: mvn --batch-mode --no-transfer-progress -f ShopGUI-Categories-Source/pom.xml clean package
+        shell: bash
+        run: |
+          POM="$(find source -name pom.xml -print -quit)"
+          if [ -z "$POM" ]; then
+            echo "pom.xml tidak ditemukan di dalam arsip source"
+            find source -maxdepth 4 -type f | sort
+            exit 1
+          fi
+          echo "Building project: $POM"
+          mvn --batch-mode --no-transfer-progress -f "$POM" clean package
       - name: Upload plugin JAR
         uses: actions/upload-artifact@v4
         with:
           name: shopgui-categories-1.2.0
-          path: ShopGUI-Categories-Source/target/shopgui-categories-1.2.0.jar
+          path: source/**/target/*.jar
           if-no-files-found: error
