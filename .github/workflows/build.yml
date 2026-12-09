@@ -1,4 +1,4 @@
-name: Build ShopGUI
+name: Build ShopGUI # SmartSpawner integration build
 
 on:
   workflow_dispatch:
