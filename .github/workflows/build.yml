@@ -6,6 +6,7 @@ on:
     paths:
       - 'ShopGUI-Categories-Source-1.2.0-GitHub-Build.zip'
       - 'smartspawner-integration.patch'
+      - 'smartspawner-currency-zero.patch'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -22,6 +23,19 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+      - name: Checkout SmartSpawner 1.9.0 source
+        run: git clone --depth 1 --branch 1.9.0 https://github.com/OpenVdra/SmartSpawner.git smartspawner
+      - name: Patch SmartSpawner zero-value deposit
+        shell: bash
+        run: |
+          patch --batch --forward -p1 -d smartspawner < smartspawner-currency-zero.patch
+          grep -Fq 'if (amount == 0.0d)' smartspawner/core/src/main/java/github/nighter/smartspawner/hooks/economy/currency/CurrencyManager.java
+      - name: Build patched SmartSpawner
+        shell: bash
+        run: |
+          chmod +x smartspawner/gradlew
+          smartspawner/gradlew --no-daemon -p smartspawner :core:shadowJar
+          test -s smartspawner/core/build/libs/SmartSpawner-1.9.0.jar
       - name: Extract source archive
         run: unzip -q ShopGUI-Categories-Source-1.2.0-GitHub-Build.zip -d source
       - name: Patch Bukkit configuration map access
@@ -144,5 +158,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: shopgui-categories-1.2.0
-          path: source/**/target/*.jar
+          path: |
+            source/**/target/*.jar
+            smartspawner/core/build/libs/SmartSpawner-1.9.0.jar
+            smartspawner/LICENSE
+            smartspawner-currency-zero.patch
           if-no-files-found: error
