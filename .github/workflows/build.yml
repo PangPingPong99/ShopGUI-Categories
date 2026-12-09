@@ -74,12 +74,6 @@ jobs:
           fi
           echo "Building project: $POM"
           mvn --batch-mode --no-transfer-progress -f "$POM" clean package
-      - name: Upload extracted source for audit
-        uses: actions/upload-artifact@v4
-        with:
-          name: shopgui-source-audit
-          path: source/
-          if-no-files-found: error
       - name: Upload plugin JAR
         uses: actions/upload-artifact@v4
         with:
