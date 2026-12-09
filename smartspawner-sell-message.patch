@@ -1,0 +1,5 @@
+--- a/core/src/main/java/github/nighter/smartspawner/spawner/sell/SpawnerSellManager.java
++++ b/core/src/main/java/github/nighter/smartspawner/spawner/sell/SpawnerSellManager.java
+@@ -1,1 +1,1 @@
+-        placeholders.put("price", plugin.getLanguageManager().formatNumber(amount));
++        placeholders.put("price", plugin.getLanguageManager().formatNumber(amount == 0.0d ? sellResult.getTotalValue() : amount));
